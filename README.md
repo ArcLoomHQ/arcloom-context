@@ -30,4 +30,48 @@ assert report["used"] + report["reserve_output"] <= report["limit"]
 
 模型若提供 `render_request(context)`，策略每次用该方法计量即将发送的 JSON。其他模型使用通用 Context 序列化估算。内置计数器按 UTF-8 字节计费，`reserve_output` 用于预留输出并限制支持该字段的模型。要按特定编码计量，安装 `tokens` 扩展并传入 `TiktokenCounter("cl100k_base")`，首次获取词表需要联网。供应商对聊天消息的实际编码可能有差异，请用返回的 `usage` 校准。
 
-优先保留当前请求、系统指令、工具规格、最近一次工具观察和最近一条反馈。超限先压缩大工具结果，再按优先级和时间移除可选项。预算不足时返回 `context_limit`，调用前会记录 `context_rejected`。原始状态、工具观察和会话历史仍用于复查。
+优先保留当前请求、系统指令、工具规格、最近一次工具观察和最近一条反馈。超限先压缩大工具结果，再从高到低放入可选项，同优先级优先最近的条目。预算不足时返回 `context_limit`，调用前会记录 `context_rejected`。原始状态、工具观察和会话历史仍用于复查。
+
+## 组合资料来源与处理步骤
+
+```python
+from arcloom.contracts import Context, Message, Task
+from arcloom_context import CompactTurns, ContextItem, ContextPipeline, Deduplicate, RankByQuery
+
+
+def policy_lookup(context):
+    if "退货" in context.task.request:
+        yield ContextItem("refund", "未拆封商品可在 30 天内退货。", source="document", priority=70)
+
+
+pipeline = ContextPipeline(
+    Deduplicate(), CompactTurns(keep=1, max_chars=100), RankByQuery(),
+    providers=(policy_lookup,), limit=3000, reserve_output=400, version="returns-1",
+)
+context = Context(Task("id", "如何退货？"), (), (), messages=(
+    Message("user", "商品未拆封"), Message("assistant", "收到"),
+    Message("user", "查询政策"), Message("assistant", "好的"),
+))
+plan = pipeline.prepare(context, model=object(), run_id="example")
+assert len(plan.context.messages) == 2
+assert plan.context.references["earlier_turns"]["count"] == 1
+assert "30" in plan.context.references["refund"]
+```
+
+- `providers` 中每个函数接收 `Context`，返回一组以唯一键标识的 `ContextItem`。自定义资料默认进入 `references`，支持 `priority`、`removable`、`compressible`。`turn`、`history`、`tool`、`feedback`、`skill`、`session` 留给已有字段。工具规格参与固定预算。
+- 处理函数按传入顺序接收 `(context, items)`，返回新条目序列。可过滤可选资料、改优先级、替换摘要算法。删除受保护条目会引发配置错误。`CompactTurns` 默认对较早的可见轮次提取有长度上限的原文，`summarize=` 可传入接收问答字符串元组、返回文本的函数。它只处理本次请求。
+- `SessionRecall(chat, hits=3)` 从指定会话分页检索已提交的旧轮次，按英文词和中文相邻双字匹配。把它放进 `providers` 并绑定相同会话。`RankByQuery` 影响入选顺序，最终组装保留原始顺序。`CachedCounter` 只缓存输入摘要对应的计数。
+- 对于会话和可重试任务，调整自定义处理逻辑或参数后请更换 `version`。Trace 中的 `breakdown` 依次加入固定输入、工具描述和各类条目，记录每一步的费用增量。使用分词器时，JSON 请求体的本地计数与模型服务端处理角色和特殊标记的方式可能不同。
+
+## 卸载与核对
+
+安装同级目录的模型适配器和产物库，运行 [完整示例](examples/large_result.py)。它拦截一次包含 5 万个汉字的模拟工具结果和最终模型请求，检查摘要、分词与原文一致性。
+
+```shell
+python -m pip install ../arcloom ../arcloom-artifacts ../arcloom-chat-completions ".[test]"
+python examples/large_result.py
+```
+
+将 `arcloom_context.offload.ArtifactOffloader(store)` 传入 `offloader=`。只有最终选入请求的卸载内容才会写入产物库。`offloader.read(ref)` 按原摘要取回完整 JSON。需要按页读取时，将 `offloader.reader()` 加入 Profile 的 `plugins`。`read_context_page` 只读取该身份下的卸载文档，`offset` 从 0 开始，`next_offset` 为空表示已到末尾。分页工具的调用仍由运行时校验和计数。
+
+默认压缩器缩短长文本字段和列表，对模型视图加上 `_arcloom.truncated` 标记。完整的结构化结果留在运行状态中。领域依赖特定字段时可传 `compressor=` 保留必要证据。当前请求、系统指令、工具规格、最近一条工具观察和反馈以及会话中的唤醒输入都受到保护。

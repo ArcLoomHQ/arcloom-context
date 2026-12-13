@@ -58,7 +58,7 @@ def collect(context: Context) -> list[ContextItem]:
             skill = entry.tool.startswith("load_skill__")
             items.append(ContextItem(
                 f"history:{index}", entry, "skill" if skill else "tool", 80 if skill else 60,
-                removable=index != latest_tool, compressible=entry.result is not None and not skill,
+                removable=index != latest_tool, compressible=entry.result is not None and not skill and entry.tool != "read_context_page",
             ))
     return items
 
