@@ -4,7 +4,11 @@ from .cache import LocalCache
 from .counters import TiktokenCounter, Utf8Bytes
 from .pipeline import Excerpt
 from .plugins import ContextPlugin
-from .selection import DynamicAllocator, MessageAssembler, UsageInspector
+from .policies import ExpiryFilter, MetadataRanker, PermissionFilter, SensitiveFilter
+from .selection import (
+    DynamicAllocator, FixedRatioAllocator, MessageAssembler, TemplateAssembler, UsageInspector,
+)
+from .sources import Documents, session_memory
 from .stages import Deduplicate, RankByQuery
 
 
@@ -17,3 +21,12 @@ dynamic = ContextPlugin("allocator", "dynamic", "1", DynamicAllocator)
 messages = ContextPlugin("assembler", "messages", "1", MessageAssembler)
 local = ContextPlugin("cache", "local", "1", LocalCache)
 usage = ContextPlugin("inspector", "usage", "1", UsageInspector)
+
+documents = ContextPlugin("provider", "documents", "1", Documents)
+memory = ContextPlugin("provider", "memory", "1", session_memory)
+permissions = ContextPlugin("filter", "permissions", "1", PermissionFilter)
+expiry = ContextPlugin("filter", "expiry", "1", ExpiryFilter)
+sensitive = ContextPlugin("filter", "sensitive", "1", SensitiveFilter)
+metadata = ContextPlugin("ranker", "metadata", "1", MetadataRanker)
+fixed = ContextPlugin("allocator", "fixed", "1", FixedRatioAllocator)
+template = ContextPlugin("assembler", "template", "1", TemplateAssembler)

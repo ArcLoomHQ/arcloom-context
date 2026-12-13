@@ -1,5 +1,8 @@
 """Default selection, assembly and inspection strategies for API 1."""
 
+import math
+from dataclasses import replace
+
 from .items import assemble
 
 
@@ -35,3 +38,50 @@ class UsageInspector:
         return {"saved": report["assembled"] - report["used"],
                 "removed": report["processed"] - sum(report["kept"].values()),
                 "compressed": report["compressed"]}
+
+
+class FixedRatioAllocator:
+    """Hard upper bounds on each source's marginal cost. No borrowing across sources."""
+
+    name = "fixed@1"
+
+    def __init__(self, ratios):
+        if not isinstance(ratios, dict) or not ratios or any(
+            not isinstance(key, str) or type(value) not in (int, float) or
+            not math.isfinite(value) or not 0 <= value <= 1 for key, value in ratios.items()
+        ) or math.fsum(ratios.values()) > 1:
+            raise ValueError("Source ratios must be nonnegative and sum to at most one")
+        self.ratios = dict(ratios)
+
+    def __call__(self, items, budget):
+        keep = {item.key for item in items if not item.removable}
+        used = budget.measure(keep)
+        remaining = {key: int((budget.available - used) * share) for key, share in self.ratios.items()}
+        for item in sorted(reversed(items), key=lambda item: item.priority, reverse=True):
+            if item.removable and item.source in remaining:
+                trial = budget.measure(keep | {item.key})
+                delta = max(0, trial - used)
+                if delta <= remaining[item.source] and trial <= budget.available:
+                    keep.add(item.key)
+                    remaining[item.source] -= delta
+                    used = trial
+        return keep
+
+
+class TemplateAssembler:
+    """Format document content as data, never as system instructions."""
+
+    name = "template@1"
+
+    def __init__(self, template="Evidence: {content}", sources=("document", "retrieved", "artifact")):
+        if not isinstance(template, str) or template.count("{content}") != 1:
+            raise ValueError("Expected exactly one {content} placeholder")
+        self.template = template
+        self.sources = frozenset(sources)
+
+    def __call__(self, base, items):
+        return assemble(base, (
+            replace(item, content=self.template.replace("{content}", item.content))
+            if item.removable and item.source in self.sources and isinstance(item.content, str)
+            else item for item in items
+        ))

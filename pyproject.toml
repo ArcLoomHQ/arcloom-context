@@ -11,6 +11,7 @@ readme = "README.md"
 dependencies = ["arcloom>=0.1.5,<0.2"]
 
 [project.optional-dependencies]
+sessions = ["arcloom-sessions>=0.1.1,<0.2"]
 tokens = ["tiktoken>=0.7,<1"]
 artifacts = ["arcloom-artifacts>=0.1,<0.2"]
 test = ["arcloom-artifacts>=0.1,<0.2", "arcloom-chat-completions>=0.1.2,<0.2"]
@@ -19,11 +20,19 @@ test = ["arcloom-artifacts>=0.1,<0.2", "arcloom-chat-completions>=0.1.2,<0.2"]
 where = ["src"]
 
 
+[project.entry-points."arcloom.context.provider"]
+documents = "arcloom_context.builtins:documents"
+memory = "arcloom_context.builtins:memory"
+
 [project.entry-points."arcloom.context.filter"]
 deduplicate = "arcloom_context.builtins:deduplicate"
+permissions = "arcloom_context.builtins:permissions"
+expiry = "arcloom_context.builtins:expiry"
+sensitive = "arcloom_context.builtins:sensitive"
 
 [project.entry-points."arcloom.context.ranker"]
 query = "arcloom_context.builtins:query"
+metadata = "arcloom_context.builtins:metadata"
 
 [project.entry-points."arcloom.context.compressor"]
 excerpt = "arcloom_context.builtins:excerpt"
@@ -34,9 +43,11 @@ tiktoken = "arcloom_context.builtins:tiktoken"
 
 [project.entry-points."arcloom.context.allocator"]
 dynamic = "arcloom_context.builtins:dynamic"
+fixed = "arcloom_context.builtins:fixed"
 
 [project.entry-points."arcloom.context.assembler"]
 messages = "arcloom_context.builtins:messages"
+template = "arcloom_context.builtins:template"
 
 [project.entry-points."arcloom.context.cache"]
 local = "arcloom_context.builtins:local"
