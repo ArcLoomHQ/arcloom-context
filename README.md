@@ -1,24 +1,55 @@
 # arcloom-context
 
-在模型调用前统一检查输入预算。可将任意提供 `prepare` 的策略装配到 ArcLoom 的 `Profile.context_policy`。Python 3.9+，默认路径只依赖 ArcLoom。
+在调用模型前组合资料、核算请求、压缩长结果并保留必要证据，提供 11 种可替换角色。
+
+**Python 3.9+** · [版本 0.1.1](pyproject.toml) · [源码](src/) · [ArcLoom 内核](https://github.com/ArcLoomHQ/arcloom) · [Apache-2.0](LICENSE)
+
+## 安装
+
+在 [ArcLoomHQ](https://github.com/ArcLoomHQ) 下检出以下依赖仓库，与本仓库放在同一级目录。安装命令包含下方示例和测试所需的本地组件。
+
+[arcloom](https://github.com/ArcLoomHQ/arcloom)、[arcloom-artifacts](https://github.com/ArcLoomHQ/arcloom-artifacts)、[arcloom-chat-completions](https://github.com/ArcLoomHQ/arcloom-chat-completions)
+
+激活虚拟环境，在本仓库根目录执行。
 
 ```shell
-python -m pip install ../arcloom .
-python -m unittest discover -s tests -v
+python -m pip install ../arcloom ../arcloom-artifacts ../arcloom-chat-completions ".[test]"
 ```
+
+## 快速开始
+
+用通用渲染器检查输入和输出预留之和。将以下代码保存到临时目录下的 `demo.py`，用当前环境执行 `python demo.py`。
+
+```python
+from arcloom.contracts import Context, Task
+from arcloom_context import ContextPipeline
+
+view = Context(Task("q", "hello"), (), ())
+with ContextPipeline(limit=2048, reserve_output=256) as policy:
+    plan = policy.prepare(view, model=object(), run_id="demo")
+    print(plan.report["counter"], plan.report["used"] + 256 <= 2048)
+```
+
+预期输出
+
+```text
+utf8-bytes@1 True
+```
+
+## 使用说明
+
+在模型调用前统一检查输入预算。可将任意提供 `prepare` 的策略装配到 ArcLoom 的 `Profile.context_policy`。Python 3.9+，默认路径只依赖 ArcLoom。
 
 ```python
 from arcloom import Profile
 from arcloom.contracts import Decision, Reply, Task
 from arcloom_context import ContextPipeline
 
-
 class Echo:
     name = "offline"
 
     def decide(self, context):
         return Decision(Reply(context.task.request))
-
 
 policy = ContextPipeline(limit=4096, reserve_output=512)
 events = []
@@ -32,7 +63,7 @@ assert report["used"] + report["reserve_output"] <= report["limit"]
 
 优先保留当前请求、系统指令、工具规格、最近一次工具观察和最近一条反馈。超限先压缩大工具结果，再从高到低放入可选项，同优先级优先最近的条目。预算不足时返回 `context_limit`，调用前会记录 `context_rejected`。原始状态、工具观察和会话历史仍用于复查。
 
-## 按名称替换组件
+### 按名称替换组件
 
 从 0.1.1 起支持 11 个上下文扩展点。查看[接口、生命周期和版本](docs/contracts.md)及[开发与部署示例](docs/plugins.md)。运行以下代码前先安装发行包，单独把源码目录加入 `PYTHONPATH` 不会登记 Python 入口。
 
@@ -54,17 +85,15 @@ with ContextPipeline(
 
 安装独立的 [arcloom-context-retrieval](https://github.com/ArcLoomHQ/arcloom-context-retrieval) 后，在上例加上 `retriever=Use("hybrid", {"k": 2})` 即可接入混合检索。完整组装与文件回读见 [all_roles.py](examples/all_roles.py)。
 
-## 组合资料来源与处理步骤
+### 组合资料来源与处理步骤
 
 ```python
 from arcloom.contracts import Context, Message, Task
 from arcloom_context import CompactTurns, ContextItem, ContextPipeline, Deduplicate, RankByQuery
 
-
 def policy_lookup(context):
     if "退货" in context.task.request:
         yield ContextItem("refund", "未拆封商品可在 30 天内退货。", source="document", priority=70)
-
 
 pipeline = ContextPipeline(
     Deduplicate(), CompactTurns(keep=1, max_chars=100), RankByQuery(),
@@ -85,15 +114,28 @@ assert "30" in plan.context.references["refund"]
 - `SessionRecall(chat, hits=3)` 从指定会话分页检索已提交的旧轮次，按英文词和中文相邻双字匹配。把它放进 `providers` 并绑定相同会话。`RankByQuery` 影响入选顺序，最终组装保留原始顺序。`CachedCounter` 只缓存输入摘要对应的计数。
 - 对于会话和可重试任务，调整自定义处理逻辑或参数后请更换 `version`。Trace 中的 `breakdown` 依次加入固定输入、工具描述和各类条目，记录每一步的费用增量。使用分词器时，JSON 请求体的本地计数与模型服务端处理角色和特殊标记的方式可能不同。
 
-## 卸载与核对
+### 卸载与核对
 
 安装同级目录的模型适配器和产物库，运行 [完整示例](examples/large_result.py)。它拦截一次包含 5 万个汉字的模拟工具结果和最终模型请求，检查摘要、分词与原文一致性。
 
 ```shell
-python -m pip install ../arcloom ../arcloom-artifacts ../arcloom-chat-completions ".[test]"
 python examples/large_result.py
 ```
 
 将 `arcloom_context.offload.ArtifactOffloader(store)` 传入 `offloader=`。只有最终选入请求的卸载内容才会写入产物库。`offloader.read(ref)` 按原摘要取回完整 JSON。需要按页读取时，将 `offloader.reader()` 加入 Profile 的 `plugins`。`read_context_page` 只读取该身份下的卸载文档，`offset` 从 0 开始，`next_offset` 为空表示已到末尾。分页工具的调用仍由运行时校验和计数。
 
 默认压缩器缩短长文本字段和列表，对模型视图加上 `_arcloom.truncated` 标记。完整的结构化结果留在运行状态中。领域依赖特定字段时可传 `compressor=` 保留必要证据。当前请求、系统指令、工具规格、最近一条工具观察和反馈以及会话中的唤醒输入都受到保护。
+
+## 测试与验证
+
+在仓库根目录运行[测试用例](tests/)。
+
+```shell
+python -m unittest discover -s tests -v
+```
+
+上面的快速示例和回归测试不需要远程模型凭据。提交问题时请附上 Python 版本、最小输入和预期结果，并删去本地凭据与用户数据。
+
+## 许可证
+
+本项目采用 [Apache License 2.0](LICENSE)，SPDX 标识为 `Apache-2.0`。
