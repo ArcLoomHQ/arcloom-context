@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, replace
-from typing import Iterable
+from dataclasses import dataclass, field, replace
+from typing import Iterable, Mapping
 
 from arcloom.contracts import Context, Feedback, Observation
 
@@ -18,10 +18,13 @@ class ContextItem:
     priority: int = 50
     removable: bool = True
     compressible: bool = False
+    metadata: Mapping[str, object] = field(default_factory=dict)
 
     def __post_init__(self):
         if not isinstance(self.key, str) or not self.key or not isinstance(self.source, str) or not self.source:
             raise ValueError("Context items need a key and a source")
+        if not isinstance(self.metadata, Mapping):
+            raise TypeError("Item metadata must be a mapping")
         if type(self.priority) is not int:
             raise TypeError("Context priority must be an integer")
 
