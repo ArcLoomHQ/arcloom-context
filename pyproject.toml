@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "arcloom-context"
+version = "0.1.0"
+description = "Compose, measure and fit model inputs under an explicit ArcLoom context budget."
+requires-python = ">=3.9"
+readme = "README.md"
+dependencies = ["arcloom>=0.1.5,<0.2"]
+
+[project.optional-dependencies]
+tokens = ["tiktoken>=0.7,<1"]
+artifacts = ["arcloom-artifacts>=0.1,<0.2"]
+test = ["arcloom-artifacts>=0.1,<0.2", "arcloom-chat-completions>=0.1.2,<0.2"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
