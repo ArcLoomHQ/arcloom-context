@@ -32,6 +32,28 @@ assert report["used"] + report["reserve_output"] <= report["limit"]
 
 优先保留当前请求、系统指令、工具规格、最近一次工具观察和最近一条反馈。超限先压缩大工具结果，再从高到低放入可选项，同优先级优先最近的条目。预算不足时返回 `context_limit`，调用前会记录 `context_rejected`。原始状态、工具观察和会话历史仍用于复查。
 
+## 按名称替换组件
+
+从 0.1.1 起支持 11 个上下文扩展点。查看[接口、生命周期和版本](docs/contracts.md)及[开发与部署示例](docs/plugins.md)。运行以下代码前先安装发行包，单独把源码目录加入 `PYTHONPATH` 不会登记 Python 入口。
+
+```python
+from arcloom.contracts import Context, Task
+from arcloom_context import ContextPipeline, Use
+
+records = [{"key": "r17", "content": "退货期限 30 天", "metadata": {"tenant_id": "team"}}]
+with ContextPipeline(
+    limit=2048, reserve_output=256,
+    providers=[Use("documents", {"records": records})],
+    filters=[Use("permissions", {"tenant_id": "team"}), "expiry"],
+    ranker="query", allocator="dynamic", assembler="template", cache="prefix", inspector="usage",
+) as policy:
+    plan = policy.prepare(Context(Task("id", "退货期限"), (), ()), model=object(), run_id="example")
+    assert plan.context.references == {"r17": "Evidence: 退货期限 30 天"}
+    assert sum(plan.report["breakdown"].values()) == plan.report["used"]
+```
+
+安装独立的 [arcloom-context-retrieval](https://github.com/ArcLoomHQ/arcloom-context-retrieval) 后，在上例加上 `retriever=Use("hybrid", {"k": 2})` 即可接入混合检索。完整组装与文件回读见 [all_roles.py](examples/all_roles.py)。
+
 ## 组合资料来源与处理步骤
 
 ```python
