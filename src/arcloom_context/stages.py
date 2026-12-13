@@ -145,8 +145,12 @@ class SessionRecall:
                 after = batch[-1].number
 
         winners = heapq.nlargest(self.hits, candidates())
+        metadata = {
+            key: getattr(self.session.store, key)
+            for key in ("tenant_id", "user_id") if hasattr(self.session.store, key)
+        }
         return tuple(
             ContextItem(f"recall_{number}", {"turn": number, "excerpt": text[:self.excerpt_chars]},
-                        source="retrieved", priority=55 + score)
+                        source="retrieved", priority=55 + score, metadata=dict(metadata))
             for score, number, text in reversed(winners)
         )

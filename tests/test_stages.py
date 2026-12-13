@@ -4,7 +4,7 @@ from types import SimpleNamespace
 
 from arcloom.contracts import Context, Feedback, Message, Task
 from arcloom_context import (
-    CompactTurns, ContextItem, ContextPipeline, Deduplicate, RankByQuery, SessionRecall,
+    CompactTurns, ContextItem, ContextPipeline, Deduplicate, PermissionFilter, RankByQuery, SessionRecall,
 )
 
 
@@ -57,7 +57,7 @@ class StageTests(unittest.TestCase):
     def test_recall_searches_only_the_chosen_session_and_excludes_visible_pairs(self):
         class History:
             scope = "one"
-            store = SimpleNamespace(path="test")
+            store = SimpleNamespace(path="test", tenant_id="lab", user_id="a")
 
             def history(self, after, limit):
                 return [
@@ -71,6 +71,8 @@ class StageTests(unittest.TestCase):
             Message("user", "ORD-1001"), Message("assistant", "visible"),
         ))
         hits = provider(context)
+        self.assertEqual(list(PermissionFilter("lab", user_id="a")(context, hits)), list(hits))
+        self.assertEqual(list(PermissionFilter("lab", user_id="b")(context, hits)), [])
         self.assertEqual([item.key for item in hits], ["recall_1"])
         self.assertEqual(provider(replace(context, task=Task("id", "no match"))), ())
         with self.assertRaises(PermissionError):

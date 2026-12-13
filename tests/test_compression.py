@@ -1,6 +1,7 @@
 import io
 import json
 import unittest
+from importlib.util import find_spec
 from unittest.mock import patch
 
 from arcloom.contracts import Context, Decision, ModelFailure, Observation, Reply, Task, ToolCall
@@ -53,6 +54,7 @@ class CompressionTests(unittest.TestCase):
             self.assertEqual(plan.report["summary_model"]["missing_usage"], 1)
             self.assertEqual(plan.context.history[-1].result["body"], "b" * 8 + "…")
 
+    @unittest.skipUnless(find_spec("arcloom_chat_completions"), "Install the model extra")
     def test_chat_summary_serializes_real_adapter_request_with_fake_transport(self):
         from arcloom_context.compression import chat_summary
 
