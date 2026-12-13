@@ -1,6 +1,7 @@
 """Installed descriptors. Import optional integrations only in their factories."""
 
-from .cache import LocalCache
+from .cache import LocalCache, PrefixCache
+from .compression import chat_summary
 from .counters import TiktokenCounter, Utf8Bytes
 from .pipeline import Excerpt
 from .plugins import ContextPlugin
@@ -30,3 +31,14 @@ sensitive = ContextPlugin("filter", "sensitive", "1", SensitiveFilter)
 metadata = ContextPlugin("ranker", "metadata", "1", MetadataRanker)
 fixed = ContextPlugin("allocator", "fixed", "1", FixedRatioAllocator)
 template = ContextPlugin("assembler", "template", "1", TemplateAssembler)
+
+
+def _offloader(**options):
+    from .offload import artifact_offloader
+
+    return artifact_offloader(**options)
+
+
+artifacts = ContextPlugin("offloader", "artifacts", "1", _offloader)
+prefix = ContextPlugin("cache", "prefix", "1", PrefixCache)
+model = ContextPlugin("compressor", "model", "1", chat_summary)

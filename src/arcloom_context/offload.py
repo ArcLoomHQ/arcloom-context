@@ -5,10 +5,11 @@ from __future__ import annotations
 import json
 from dataclasses import asdict
 from hashlib import sha256
+from pathlib import Path
 
 from arcloom import Plugin
 from arcloom.contracts import Argument, Tool, ToolFailure, ToolSpec
-from arcloom_artifacts import ArtifactRef
+from arcloom_artifacts import ArtifactRef, ArtifactStore, FileBackend
 
 
 def _encode(result):
@@ -78,3 +79,10 @@ class ArtifactOffloader:
             ctx.add_tool(Tool(spec, "context-page@1", read_page))
 
         return Plugin("context-reader", "0.1.0", setup)
+
+
+def artifact_offloader(path, tenant_id, actor, page_chars=240, directory=None):
+    """Use SQLite metadata and either inline bodies or a local file backend."""
+    backend = FileBackend(Path(directory)) if directory is not None else None
+    store = ArtifactStore(Path(path), tenant_id=tenant_id, actor=actor, backend=backend)
+    return ArtifactOffloader(store, page_chars=page_chars)

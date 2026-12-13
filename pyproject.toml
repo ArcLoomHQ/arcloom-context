@@ -11,6 +11,7 @@ readme = "README.md"
 dependencies = ["arcloom>=0.1.5,<0.2"]
 
 [project.optional-dependencies]
+model = ["arcloom-chat-completions>=0.1.2,<0.2"]
 sessions = ["arcloom-sessions>=0.1.1,<0.2"]
 tokens = ["tiktoken>=0.7,<1"]
 artifacts = ["arcloom-artifacts>=0.1,<0.2"]
@@ -36,6 +37,7 @@ metadata = "arcloom_context.builtins:metadata"
 
 [project.entry-points."arcloom.context.compressor"]
 excerpt = "arcloom_context.builtins:excerpt"
+model = "arcloom_context.builtins:model"
 
 [project.entry-points."arcloom.context.counter"]
 utf8 = "arcloom_context.builtins:utf8"
@@ -51,6 +53,10 @@ template = "arcloom_context.builtins:template"
 
 [project.entry-points."arcloom.context.cache"]
 local = "arcloom_context.builtins:local"
+prefix = "arcloom_context.builtins:prefix"
+
+[project.entry-points."arcloom.context.offloader"]
+artifacts = "arcloom_context.builtins:artifacts"
 
 [project.entry-points."arcloom.context.inspector"]
 usage = "arcloom_context.builtins:usage"

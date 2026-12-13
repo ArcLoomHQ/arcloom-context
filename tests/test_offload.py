@@ -21,6 +21,19 @@ class OffloadTests(unittest.TestCase):
         self.offloader = ArtifactOffloader(self.store, page_chars=80)
         self.tool = Tool(ToolSpec("read", "test", ()), "1", lambda args, invocation: {"text": "a" * 50000})
 
+    def test_files_backend_reopens_and_verifies_reference(self):
+        from arcloom_context.offload import artifact_offloader
+
+        with tempfile.TemporaryDirectory() as folder:
+            options = dict(path=Path(folder) / "files.sqlite", tenant_id="team",
+                           actor="user", directory=Path(folder) / "blobs")
+            offloader = artifact_offloader(**options)
+            data = {"body": "abc" * 5000}
+            ref = offloader.reference(data)
+            offloader.persist(data, ref, "run")
+            self.assertEqual(artifact_offloader(**options).read(ref), data)
+            self.assertTrue(any(path.is_file() for path in options["directory"].rglob("*")))
+
     def test_roundtrip_with_paging_and_duplicate_offloads(self):
         class Inspect:
             name = "inspect"

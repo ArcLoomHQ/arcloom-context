@@ -3,7 +3,8 @@
 from .policies import ExpiryFilter, MetadataRanker, PermissionFilter, SensitiveFilter
 from .selection import FixedRatioAllocator, TemplateAssembler
 from .sources import Documents, PinnedArtifacts, SessionMemory
-from .cache import LocalCache
+from .cache import LocalCache, PrefixCache
+from .compression import ModelCompressor
 from .plugins import CONTEXT_API, ROLES, ContextPlugin, Use
 from .selection import DynamicAllocator, MessageAssembler, UsageInspector
 from .contracts import (
@@ -16,6 +17,7 @@ from .stages import CompactTurns, Deduplicate, RankByQuery, SessionRecall
 from .pipeline import ContextPipeline, Excerpt, render_context
 
 __all__ = [
+    "PrefixCache", "ModelCompressor",
     "Documents", "PinnedArtifacts", "SessionMemory", "ExpiryFilter", "MetadataRanker",
     "PermissionFilter", "SensitiveFilter", "FixedRatioAllocator", "TemplateAssembler",
     "CONTEXT_API", "ROLES", "ContextPlugin", "Use", "LocalCache", "DynamicAllocator",

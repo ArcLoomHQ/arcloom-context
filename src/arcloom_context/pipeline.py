@@ -218,7 +218,7 @@ class ContextPipeline:
             "collected": collected, "processed": len(by_key), "compressed": 0, "offloaded": 0,
             "cache": stats,
         }
-        compressed, pending, used = self._compress(base, by_key, cost, used, available)
+        compressed, pending, used = self._compress(base, by_key, cost, used, available, report)
         selected = self._select(base, by_key, cost, available, report)
         final = self._assemble(base, selected)
         used = _units(self.counter(renderer(final)))
@@ -245,7 +245,9 @@ class ContextPipeline:
                 self.offloader.persist(result, reference, run_id)
         return ContextPlan(final, report)
 
-    def _compress(self, original, by_key, cost, used, available):
+    def _compress(self, original, by_key, cost, used, available, report):
+        factory = getattr(self.compressor, "for_request", None)
+        compressor = self.compressor if factory is None else factory(report)
         compressed = set()
         pending = {}
         candidates = sorted(
@@ -256,7 +258,7 @@ class ContextPipeline:
             if used <= available:
                 break
             data = item.content.result if item.source == "tool" else item.content
-            preview = self.compressor(deepcopy(data))
+            preview = compressor(deepcopy(data))
             if item.source == "tool" and not isinstance(preview, Mapping):
                 raise TypeError("Compressed tool result must be a mapping")
             if self.offloader is None and preview == data:
