@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "arcloom-context"
-version = "0.1.0"
+version = "0.1.1"
 description = "Compose, measure and fit model inputs under an explicit ArcLoom context budget."
 requires-python = ">=3.9"
 readme = "README.md"
@@ -17,3 +17,29 @@ test = ["arcloom-artifacts>=0.1,<0.2", "arcloom-chat-completions>=0.1.2,<0.2"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+
+[project.entry-points."arcloom.context.filter"]
+deduplicate = "arcloom_context.builtins:deduplicate"
+
+[project.entry-points."arcloom.context.ranker"]
+query = "arcloom_context.builtins:query"
+
+[project.entry-points."arcloom.context.compressor"]
+excerpt = "arcloom_context.builtins:excerpt"
+
+[project.entry-points."arcloom.context.counter"]
+utf8 = "arcloom_context.builtins:utf8"
+tiktoken = "arcloom_context.builtins:tiktoken"
+
+[project.entry-points."arcloom.context.allocator"]
+dynamic = "arcloom_context.builtins:dynamic"
+
+[project.entry-points."arcloom.context.assembler"]
+messages = "arcloom_context.builtins:messages"
+
+[project.entry-points."arcloom.context.cache"]
+local = "arcloom_context.builtins:local"
+
+[project.entry-points."arcloom.context.inspector"]
+usage = "arcloom_context.builtins:usage"
