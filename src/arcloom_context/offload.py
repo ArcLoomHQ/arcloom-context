@@ -51,6 +51,17 @@ class ArtifactOffloader:
             raise PermissionError("Invalid offload reference")
         return json.loads(self.store.read_text(ref))
 
+    def excerpt(self, reference, anchor, *, before=40):
+        """Find a literal in a pinned, authorized artifact. Always verify access first."""
+        if not isinstance(anchor, str) or not anchor or not 0 <= before < self.page_chars:
+            raise ValueError("Expected a nonempty anchor and bounded prefix")
+        text = _encode(self.read(reference))
+        start = text.find(anchor)
+        if start < 0:
+            raise LookupError("Evidence not found")
+        left = max(0, start - before)
+        return {"offset": left, "excerpt": text[left:left + self.page_chars]}
+
     def reader(self) -> Plugin:
         """Return an optional plugin that reads one bounded page from version one."""
         spec = ToolSpec("read_context_page", "Read a JSON excerpt starting at a character offset.", (

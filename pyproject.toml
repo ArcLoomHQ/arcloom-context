@@ -4,13 +4,13 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "arcloom-context"
-version = "0.1.1"
+version = "0.1.2"
 description = "Compose, measure and fit model inputs under an explicit ArcLoom context budget."
 requires-python = ">=3.9"
 license = "Apache-2.0"
 license-files = ["LICENSE"]
 readme = "README.md"
-dependencies = ["arcloom>=0.1.5,<0.2"]
+dependencies = ["arcloom>=0.1.7,<0.2"]
 
 [project.optional-dependencies]
 model = ["arcloom-chat-completions>=0.1.2,<0.2"]
@@ -35,6 +35,7 @@ sensitive = "arcloom_context.builtins:sensitive"
 
 [project.entry-points."arcloom.context.ranker"]
 query = "arcloom_context.builtins:query"
+phase = "arcloom_context.builtins:phase"
 metadata = "arcloom_context.builtins:metadata"
 
 [project.entry-points."arcloom.context.compressor"]
@@ -47,6 +48,7 @@ tiktoken = "arcloom_context.builtins:tiktoken"
 
 [project.entry-points."arcloom.context.allocator"]
 dynamic = "arcloom_context.builtins:dynamic"
+ranked-prefix = "arcloom_context.builtins:ranked_prefix"
 fixed = "arcloom_context.builtins:fixed"
 
 [project.entry-points."arcloom.context.assembler"]

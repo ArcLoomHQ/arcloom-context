@@ -7,7 +7,7 @@ from .pipeline import Excerpt
 from .plugins import ContextPlugin
 from .policies import ExpiryFilter, MetadataRanker, PermissionFilter, SensitiveFilter
 from .selection import (
-    DynamicAllocator, FixedRatioAllocator, MessageAssembler, TemplateAssembler, UsageInspector,
+    PhaseRanker, PrefixAllocator, DynamicAllocator, FixedRatioAllocator, MessageAssembler, TemplateAssembler, UsageInspector,
 )
 from .sources import Documents, session_memory
 from .stages import Deduplicate, RankByQuery
@@ -42,3 +42,6 @@ def _offloader(**options):
 artifacts = ContextPlugin("offloader", "artifacts", "1", _offloader)
 prefix = ContextPlugin("cache", "prefix", "1", PrefixCache)
 model = ContextPlugin("compressor", "model", "1", chat_summary)
+
+ranked_prefix = ContextPlugin("allocator", "ranked-prefix", "1", PrefixAllocator)
+phase = ContextPlugin("ranker", "phase", "1", PhaseRanker)

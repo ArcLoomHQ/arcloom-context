@@ -2,7 +2,7 @@
 
 在调用模型前组合资料、核算请求、压缩长结果并保留必要证据，提供 11 种可替换角色。
 
-**Python 3.9+** · [版本 0.1.1](pyproject.toml) · [源码](src/) · [ArcLoom 内核](https://github.com/ArcLoomHQ/arcloom) · [Apache-2.0](LICENSE)
+**Python 3.9+** · [版本 0.1.2](pyproject.toml) · [源码](src/) · [ArcLoom 内核](https://github.com/ArcLoomHQ/arcloom) · [Apache-2.0](LICENSE)
 
 ## 安装
 
@@ -37,6 +37,10 @@ utf8-bytes@1 True
 ```
 
 ## 使用说明
+
+### 证据保护与选择解释
+
+`ContextPipeline(explain=True, ...)` 为每项选择记录基于运行编号和条目键计算的标识、优先级与原因。禁止使用可识别用户的来源标签。`metadata={"preserve":["R-17"]}` 拒绝丢失指定文本的压缩结果，需要强制保留的条目还须 removable=False。字面比对不验证语义。`allocator="ranked-prefix"` 用二分试放连续高优先级前缀，适用于优先级严格优先的场景。`ranker=Use("phase", {"initial":{"document":30},"observed":{"tool":40}})` 按有无历史切换分数。`ArtifactOffloader.excerpt` 支持从指定版本按文字定位证据。
 
 在模型调用前统一检查输入预算。可将任意提供 `prepare` 的策略装配到 ArcLoom 的 `Profile.context_policy`。Python 3.9+，默认路径只依赖 ArcLoom。
 

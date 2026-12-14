@@ -85,3 +85,38 @@ class TemplateAssembler:
             if item.removable and item.source in self.sources and isinstance(item.content, str)
             else item for item in items
         ))
+
+
+class PrefixAllocator:
+    """Fit an ordered prefix of the priority list using logarithmic full-view trials."""
+
+    name = "ranked-prefix@1"
+
+    def __call__(self, items, budget):
+        required = {item.key for item in items if not item.removable}
+        ordered = [item.key for item in sorted(reversed(items), key=lambda x: -x.priority) if item.removable]
+        low, high = 0, len(ordered)
+        while low < high:
+            mid = (low + high + 1) // 2
+            if budget.measure(required.union(ordered[:mid])) <= budget.available:
+                low = mid
+            else:
+                high = mid - 1
+        return required.union(ordered[:low])
+
+
+class PhaseRanker:
+    """Use application-defined priority weights before and after tool evidence arrives."""
+
+    name = "phase@1"
+
+    def __init__(self, initial, observed):
+        if not all(isinstance(table, dict) and all(type(v) is int for v in table.values())
+                   for table in (initial, observed)):
+            raise ValueError("Expected integer weights by source")
+        self.initial, self.observed = dict(initial), dict(observed)
+
+    def __call__(self, context, items):
+        weights = self.observed if context.history else self.initial
+        return tuple(replace(item, priority=item.priority + weights.get(item.source, 0))
+                     if item.removable else item for item in items)

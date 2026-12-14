@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 
+from arcloom import current_control
 from arcloom.contracts import Context, ModelFailure, Reply, Task
 
 from .pipeline import Excerpt
@@ -41,6 +42,12 @@ class ModelCompressor:
                 )
                 task = Task("context-summary", text[:self.max_chars], instructions)
                 context = Context(task, (), (), max_output_tokens=self.max_output_tokens)
+                signal = current_control()
+                if signal:
+                    signal.check()
+                    if signal.authorize and not signal.authorize("summary", self.model.name):
+                        stats["fallbacks"] += 1
+                        return self.fallback(payload)
                 stats["calls"] += 1
                 try:
                     decision = self.model.decide(context)

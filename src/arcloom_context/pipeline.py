@@ -109,10 +109,13 @@ class ContextPipeline:
         self, *processors, limit: int, reserve_output: int,
         counter: Optional[TokenCounter] = None, providers=(), compressor=None,
         offloader=None, version: str = "1", filters=(), retriever=None, ranker=None,
-        allocator=None, assembler=None, cache=None, inspector=None,
+        allocator=None, assembler=None, cache=None, inspector=None, explain=False,
     ):
         if type(limit) is not int or type(reserve_output) is not int or not 0 < reserve_output < limit:
             raise ValueError("Expected a positive output reservation smaller than the total budget")
+        if type(explain) is not bool:
+            raise ValueError("Expected a boolean explain flag")
+        self.explain = explain
         self.limit = limit
         self.reserve_output = reserve_output
         bindings = Bindings()
@@ -131,7 +134,7 @@ class ContextPipeline:
             self.inspector = bindings.bind("inspector", UsageInspector() if inspector is None else inspector)
             self.components = tuple(bindings.components)
             self.component_names = tuple(bindings.names)
-            config = sha256(json.dumps([self.component_names, bindings.identities]).encode()).hexdigest()
+            config = sha256(json.dumps([self.component_names, bindings.identities, self.explain]).encode()).hexdigest()
             self.name = f"context-pipeline@{version}/{self.counter.name}/{limit}/{reserve_output}/{config}"
             self._stack = bindings.stack.pop_all()
 
@@ -167,7 +170,7 @@ class ContextPipeline:
         _validate_view(base, selected, view)
         return view
 
-    def _process(self, original, base):
+    def _process(self, original, base, decisions):
         items = collect(original)
         for provider in self.providers:
             items.extend(deepcopy(tuple(provider(deepcopy(original)))))
@@ -178,7 +181,11 @@ class ContextPipeline:
             if stage is None:
                 continue
             visible = assemble(base, by_key.values()) if self.filters else original
+            previous = by_key
             by_key = _index(stage(deepcopy(visible), tuple(by_key.values())), protected)
+            if self.explain:
+                for key in previous.keys() - by_key.keys():
+                    decisions[key] = "filtered" if stage is not self.retriever else "not_retrieved"
         return by_key, collected
 
     def prepare(self, context: Context, *, model: Model, run_id: str) -> ContextPlan:
@@ -207,7 +214,8 @@ class ContextPipeline:
             stats["prefix_chars"] += result.prefix_chars
             return _units(result.units)
 
-        by_key, collected = self._process(original, base)
+        decisions = {}
+        by_key, collected = self._process(original, base, decisions)
         available = self.limit - self.reserve_output
         used = cost(self._assemble(base, by_key.values()))
         report = {
@@ -234,6 +242,15 @@ class ContextPipeline:
         if sum(report["breakdown"].values()) != used:
             raise ValueError("Inconsistent assembly or cached count")
         report["offloaded"] = len(kept.intersection(pending))
+        if self.explain:
+            for key in by_key:
+                decisions[key] = ("budget" if key not in kept else
+                                  "compressed" if key in compressed else "retained")
+            report["selection"] = [
+                {"id": sha256((run_id + "\0" + key).encode()).hexdigest()[:16], "reason": decisions[key],
+                 "priority": by_key[key].priority if key in by_key else None}
+                for key in sorted(decisions)
+            ]
         metrics = self.inspector(deepcopy(report))
         if not isinstance(metrics, Mapping) or not all(
             isinstance(key, str) and type(value) is int for key, value in metrics.items()
@@ -259,6 +276,12 @@ class ContextPipeline:
                 break
             data = item.content.result if item.source == "tool" else item.content
             preview = compressor(deepcopy(data))
+            facts = item.metadata.get("preserve", ())
+            if not isinstance(facts, (tuple, list)) or any(not isinstance(t, str) or not t for t in facts):
+                raise ValueError("Expected literal evidence strings")
+            if facts and any(t not in json.dumps(preview, ensure_ascii=False) for t in facts):
+                report["evidence_rejected"] = report.get("evidence_rejected", 0) + 1
+                continue
             if item.source == "tool" and not isinstance(preview, Mapping):
                 raise TypeError("Compressed tool result must be a mapping")
             if self.offloader is None and preview == data:
