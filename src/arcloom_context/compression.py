@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 
 from arcloom import current_control
+from arcloom.quota import reserve
 from arcloom.contracts import Context, ModelFailure, Reply, Task
 
 from .pipeline import Excerpt
@@ -45,12 +46,15 @@ class ModelCompressor:
                 signal = current_control()
                 if signal:
                     signal.check()
-                    if signal.authorize and not signal.authorize("summary", self.model.name):
+                    if signal.authorize and not signal.authorize("summary", getattr(self.model, 'name', type(self.model).__name__)):
                         stats["fallbacks"] += 1
                         return self.fallback(payload)
-                stats["calls"] += 1
                 try:
-                    decision = self.model.decide(context)
+                    with reserve("summary", getattr(self.model, 'name', type(self.model).__name__)) as ticket:
+                        stats["calls"] += 1
+                        ticket.dispatch()
+                        decision = self.model.decide(context)
+                        ticket.usage(decision.input_tokens, decision.output_tokens)
                 except ModelFailure:
                     stats["missing_usage"] += 1
                 else:

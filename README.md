@@ -2,7 +2,7 @@
 
 在调用模型前组合资料、核算请求、压缩长结果并保留必要证据，提供 11 种可替换角色。
 
-**Python 3.9+** · [版本 0.1.4](pyproject.toml) · [源码](src/) · [ArcLoom 内核](https://github.com/ArcLoomHQ/arcloom) · [Apache-2.0](LICENSE)
+**Python 3.9+** · [版本 0.1.5](pyproject.toml) · [源码](src/) · [ArcLoom 内核](https://github.com/ArcLoomHQ/arcloom) · [Apache-2.0](LICENSE)
 
 ## 安装
 
@@ -133,6 +133,8 @@ python examples/large_result.py
 将 `arcloom_context.offload.ArtifactOffloader(store)` 传入 `offloader=`。只有最终选入请求的卸载内容才会写入产物库。`offloader.read(ref)` 按原摘要取回完整 JSON。需要按页读取时，将 `offloader.reader()` 加入 Profile 的 `plugins`。`read_context_page` 只读取该身份下的卸载文档，`offset` 从 0 开始，`next_offset` 为空表示已到末尾。分页工具的调用仍由运行时校验和计数。
 
 默认压缩器缩短长文本字段和列表，对模型视图加上 `_arcloom.truncated` 标记。完整的结构化结果留在运行状态中。领域依赖特定字段时可传 `compressor=` 保留必要证据。当前请求、系统指令、工具规格、最近一条工具观察和反馈以及会话中的唤醒输入都受到保护。
+
+设置共享配额后，为辅助模型单独登记 `("summary", model.name)`。即使摘要失败并退回摘录，已发送但缺少用量的请求仍占预留额度。
 
 ## 测试与验证
 
