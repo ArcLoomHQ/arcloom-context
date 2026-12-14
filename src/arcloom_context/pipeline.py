@@ -172,8 +172,13 @@ class ContextPipeline:
 
     def _process(self, original, base, decisions):
         items = collect(original)
+        guards = []
         for provider in self.providers:
-            items.extend(deepcopy(tuple(provider(deepcopy(original)))))
+            batch = tuple(provider(deepcopy(original)))
+            check = getattr(provider, "revalidate", None)
+            if check is not None:
+                guards.append((check, deepcopy(batch)))
+            items.extend(deepcopy(batch))
         protected = {}
         by_key = _index(items, protected)
         collected = len(items)
@@ -186,7 +191,7 @@ class ContextPipeline:
             if self.explain:
                 for key in previous.keys() - by_key.keys():
                     decisions[key] = "filtered" if stage is not self.retriever else "not_retrieved"
-        return by_key, collected
+        return by_key, collected, guards
 
     def prepare(self, context: Context, *, model: Model, run_id: str) -> ContextPlan:
         """Choose a subset, check final wire cost independently, then commit offloads."""
@@ -215,7 +220,15 @@ class ContextPipeline:
             return _units(result.units)
 
         decisions = {}
-        by_key, collected = self._process(original, base, decisions)
+        by_key, collected, guards = self._process(original, base, decisions)
+        def revalidate():
+            try:
+                return all(check(batch) for check, batch in guards)
+            except (KeyError, PermissionError):
+                return False
+
+        if guards and not revalidate():
+            raise PermissionError("Source access changed during retrieval")
         available = self.limit - self.reserve_output
         used = cost(self._assemble(base, by_key.values()))
         report = {
@@ -257,10 +270,12 @@ class ContextPipeline:
         ):
             raise ValueError("Inspector must return named integer metrics")
         report["metrics"] = dict(metrics)
+        if pending and guards and not revalidate():
+            raise PermissionError("Source access changed during compression")
         for key, (result, reference) in pending.items():
             if key in kept:
                 self.offloader.persist(result, reference, run_id)
-        return ContextPlan(final, report)
+        return ContextPlan(final, report, revalidate if guards else None)
 
     def _compress(self, original, by_key, cost, used, available, report):
         factory = getattr(self.compressor, "for_request", None)
@@ -294,7 +309,7 @@ class ContextPipeline:
                 preview = {**preview, "_arcloom": metadata}
             by_key[item.key] = _replace_payload(item, preview)
             smaller = cost(self._assemble(original, by_key.values()))
-            if self.offloader is not None and smaller > available and not item.removable:
+            if self.offloader is not None and smaller > available and not item.removable and not facts:
                 required = (entry for entry in by_key.values() if not entry.removable)
                 if cost(self._assemble(original, required)) > available:
                     by_key[item.key] = _replace_payload(item, {"_arcloom": metadata})

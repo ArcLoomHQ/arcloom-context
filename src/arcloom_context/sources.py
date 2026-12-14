@@ -52,6 +52,12 @@ class PinnedArtifacts:
         if (session.store.tenant_id, session.store.user_id) != (self.store.tenant_id, self.store.actor):
             raise PermissionError("Artifact reader belongs to a different actor")
 
+    def revalidate(self, batch):
+        for ref in self.references:
+            if self.store.ref(ref.artifact_id, ref.version) != ref:
+                return False
+        return True
+
     def __call__(self, context):
         for ref in self.references:
             yield ContextItem(
