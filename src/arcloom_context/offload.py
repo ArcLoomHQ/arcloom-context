@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import time
 from dataclasses import asdict
 from hashlib import sha256
 from pathlib import Path
@@ -21,10 +22,11 @@ class ArtifactOffloader:
 
     name = "artifact-offloader@1"
 
-    def __init__(self, store, *, page_chars: int = 240):
+    def __init__(self, store, *, page_chars: int = 240, expires_at=None, clock=time.time):
         if type(page_chars) is not int or page_chars < 1:
             raise ValueError("page_chars must be positive")
         self.store = store
+        self.expires_at, self.clock = expires_at, clock
         self.page_chars = page_chars
         scope = _encode([store.tenant_id, store.actor])
         self.prefix = "ctx-" + sha256(scope.encode()).hexdigest() + "-"
@@ -44,11 +46,38 @@ class ArtifactOffloader:
         if asdict(saved) != reference:
             raise ValueError("Offloaded reference does not match its content")
 
+    def _check_expiry(self, ref):
+        expiry = self.expires_at(ref) if self.expires_at is not None else None
+        if expiry is not None and self.clock() >= expiry:
+            raise TimeoutError("Artifact expired")
+
+    def region(self, reference, *, section=None, evidence=None, offset=0, size=None):
+        """Read canonical JSON or a text entry from a sections/evidence map, in characters."""
+        if section is not None and evidence is not None:
+            raise ValueError("Choose a section or an evidence ID")
+        size = self.page_chars if size is None else size
+        if type(offset) is not int or offset < 0 or type(size) is not int or not 0 < size <= self.page_chars:
+            raise ValueError("Invalid character range")
+        record = self.read(reference)
+        if section is None and evidence is None:
+            text = _encode(record)
+        else:
+            group, key = ("sections", section) if section is not None else ("evidence", evidence)
+            values = record.get(group) if isinstance(record, dict) else None
+            if not isinstance(values, dict) or not isinstance(key, str) or not isinstance(values.get(key), str):
+                raise LookupError("Missing text entry")
+            text = values[key]
+        if offset >= len(text):
+            raise LookupError("Range not found")
+        stop = offset + size
+        return {"excerpt": text[offset:stop], "next_offset": stop if stop < len(text) else None}
+
     def read(self, reference):
         """Resolve and verify one pinned JSON artifact, including current access rights."""
         ref = ArtifactRef(**reference)
         if ref.version != 1 or ref.artifact_id != self.prefix + ref.sha256:
             raise PermissionError("Invalid offload reference")
+        self._check_expiry(ref)
         return json.loads(self.store.read_text(ref))
 
     def excerpt(self, reference, anchor, *, before=40):
@@ -78,7 +107,10 @@ class ArtifactOffloader:
                 ref = self.store.ref(doc, 1)
                 if doc != self.prefix + ref.sha256:
                     raise PermissionError("Mismatched artifact")
+                self._check_expiry(ref)
                 body = self.store.read_text(ref)
+            except TimeoutError as error:
+                raise ToolFailure("artifact_expired") from error
             except (KeyError, PermissionError, ValueError) as error:
                 raise ToolFailure("artifact_unavailable") from error
             if start < 0 or start >= len(body):

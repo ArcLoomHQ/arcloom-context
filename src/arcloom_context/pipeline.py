@@ -259,9 +259,22 @@ class ContextPipeline:
             for key in by_key:
                 decisions[key] = ("budget" if key not in kept else
                                   "compressed" if key in compressed else "retained")
+            # Charge each retained prefix in assembly order. Rejected candidates
+            # are trial additions only. Never render filtered inputs to price them.
+            prefix = []
+            running = cost(self._assemble(base, ()))
+            rows = {}
+            for position, (key, item) in enumerate(by_key.items(), 1):
+                trial = cost(self._assemble(base, [*prefix, item]))
+                rows[key] = {"priority": item.priority, "position": position, "delta": trial - running,
+                             "remaining_before": available - running}
+                if key in kept:
+                    prefix.append(item)
+                    running = trial
+                rows[key]["remaining_after"] = available - running
             report["selection"] = [
                 {"id": sha256((run_id + "\0" + key).encode()).hexdigest()[:16], "reason": decisions[key],
-                 "priority": by_key[key].priority if key in by_key else None}
+                 **rows.get(key, {"priority": None})}
                 for key in sorted(decisions)
             ]
         metrics = self.inspector(deepcopy(report))

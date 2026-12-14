@@ -2,7 +2,7 @@
 
 在调用模型前组合资料、核算请求、压缩长结果并保留必要证据，提供 11 种可替换角色。
 
-**Python 3.9+** · [版本 0.1.5](pyproject.toml) · [源码](src/) · [ArcLoom 内核](https://github.com/ArcLoomHQ/arcloom) · [Apache-2.0](LICENSE)
+**Python 3.9+** · [版本 0.1.6](pyproject.toml) · [源码](src/) · [ArcLoom 内核](https://github.com/ArcLoomHQ/arcloom) · [Apache-2.0](LICENSE)
 
 ## 安装
 
@@ -135,6 +135,10 @@ python examples/large_result.py
 默认压缩器缩短长文本字段和列表，对模型视图加上 `_arcloom.truncated` 标记。完整的结构化结果留在运行状态中。领域依赖特定字段时可传 `compressor=` 保留必要证据。当前请求、系统指令、工具规格、最近一条工具观察和反馈以及会话中的唤醒输入都受到保护。
 
 设置共享配额后，为辅助模型单独登记 `("summary", model.name)`。即使摘要失败并退回摘录，已发送但缺少用量的请求仍占预留额度。
+
+启用 `explain=True` 会对过滤后、压缩后的候选依次试装，按组装顺序记录优先级、增量和剩余额度。丢弃项不扣款，不向计量器提交已过滤正文。逐项解释会额外渲染请求，批量运行默认关闭。
+
+`ArtifactOffloader.region(ref, section="summary", offset=0, size=40)` 读取结果字典 `sections` 下的文本，也可用 `evidence="R-17"` 定位 `evidence` 下的字符串。不指定键时按规范 JSON 的字符取段。`expires_at(ref)` 由宿主返回到期秒数或 `None`。权限拒绝、过期和缺失分别抛出 `PermissionError`、`TimeoutError` 和 `LookupError`，页长受 `page_chars` 约束。
 
 ## 测试与验证
 

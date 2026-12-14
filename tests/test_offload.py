@@ -21,6 +21,23 @@ class OffloadTests(unittest.TestCase):
         self.offloader = ArtifactOffloader(self.store, page_chars=80)
         self.tool = Tool(ToolSpec("read", "test", ()), "1", lambda args, invocation: {"text": "a" * 50000})
 
+    def test_region_expiry_and_wrong_actor(self):
+        from arcloom_context.offload import ArtifactOffloader
+
+        record = {"sections": {"摘要": "先验证再提交"}, "evidence": {"R": "proof"}}
+        ref = self.offloader.reference(record)
+        self.offloader.persist(record, ref, "run")
+        self.assertEqual(self.offloader.region(ref, section="摘要", offset=1, size=2),
+                         {"excerpt": "验证", "next_offset": 3})
+        self.assertEqual(self.offloader.region(ref, evidence="R")["excerpt"], "proof")
+        with self.assertRaises(LookupError):
+            self.offloader.region(ref, evidence="missing")
+        expired = ArtifactOffloader(self.store, expires_at=lambda ref: 1, clock=lambda: 2)
+        with self.assertRaises(TimeoutError):
+            expired.region(ref)
+        with self.assertRaises(PermissionError):
+            expired.region(dict(ref, artifact_id="another-actor"))
+
     def test_files_backend_reopens_and_verifies_reference(self):
         from arcloom_context.offload import artifact_offloader
 

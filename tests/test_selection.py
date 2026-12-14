@@ -33,6 +33,16 @@ class Selection(unittest.TestCase):
             pipe.prepare(Context(Task("x","test"), (), ()), model=object(), run_id="r")
         self.assertEqual(caught.exception.report["evidence_rejected"], 1)
 
+    def test_explained_costs_close_on_the_final_wire_budget(self):
+        items = [ContextItem("one", "short"), ContextItem("two", "x" * 2000)]
+        pipe = ContextPipeline(limit=850, reserve_output=100, explain=True, providers=[lambda ctx: items])
+        report = pipe.prepare(Context(Task("task", "ask"), (), ()), model=object(), run_id="t").report
+        rows = sorted(report["selection"], key=lambda r: r["position"])
+        self.assertEqual(rows[-1]["remaining_after"], 750 - report["used"])
+        rejected = next(row for row in rows if row["reason"] == "budget")
+        self.assertEqual(rejected["remaining_before"], rejected["remaining_after"])
+        self.assertGreater(rejected["delta"], rejected["remaining_before"])
+
     def test_stage_weights(self):
         rank = PhaseRanker({"document":10}, {"document":-10})
         items = [ContextItem("ref", "doc", "document")]
