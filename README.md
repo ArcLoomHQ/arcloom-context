@@ -2,7 +2,7 @@
 
 在调用模型前组合资料、核算请求、压缩长结果并保留必要证据，提供 11 种可替换角色。
 
-**Python 3.9+** · [版本 0.1.3](pyproject.toml) · [源码](src/) · [ArcLoom 内核](https://github.com/ArcLoomHQ/arcloom) · [Apache-2.0](LICENSE)
+**Python 3.9+** · [版本 0.1.4](pyproject.toml) · [源码](src/) · [ArcLoom 内核](https://github.com/ArcLoomHQ/arcloom) · [Apache-2.0](LICENSE)
 
 ## 安装
 
@@ -37,6 +37,8 @@ utf8-bytes@1 True
 ```
 
 ## 使用说明
+
+需要精确引用时可用 `VerifiedEvidence(store, reference, anchor=..., required=[...])`，由 arcloom_context.sources 提供。按唯一锚点读取授权原文，拒绝找不到必要事实的输入，提取式摘要缺少原文依据时回退到原始段落。它不会判断自由改写的语义是否正确。
 
 有时资料在组装完成后、模型请求之前被撤权。提供者可以实现 `revalidate(batch)`，对本次原始候选执行只读权限与版本复查。标准运行时会在最终模型请求前调用 ContextPlan 的复查函数。直接调用 prepare 的应用也要在使用结果前执行复查。外部索引和历史副本需要各自提供删除与撤权机制。
 

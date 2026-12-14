@@ -71,3 +71,51 @@ def session_memory(path, tenant_id, user_id, session, keys):
 
     store = SessionStore(Path(path), tenant_id=tenant_id, user_id=user_id)
     return SessionMemory(store.open(session), keys)
+
+
+class VerifiedEvidence:
+    """Re-read a pinned, authorized text version and ground literal facts in one bounded passage."""
+
+    def __init__(self, store, reference, *, anchor, required, width=320, derive=None, revision="1"):
+        import hashlib
+        self.store = store
+        self.reference = reference
+        self.anchor = anchor
+        self.facts = tuple(required)
+        if (not isinstance(anchor, str) or not anchor or type(width) is not int or width < len(anchor)
+                or not self.facts or not all(isinstance(f,str) and f for f in self.facts)):
+            raise ValueError("Provide an anchor, width and nonempty evidence terms")
+        self.width = width
+        self.derive = derive
+        self.name = "verified@1/" + hashlib.sha256(repr((reference, anchor, self.facts, width, revision)).encode()).hexdigest()
+
+    def validate_session(self, session):
+        if (session.store.tenant_id, session.store.user_id) != (self.store.tenant_id, self.store.actor):
+            raise PermissionError("Invalid evidence scope")
+
+    def _passage(self):
+        text = self.store.read_text(self.reference)
+        position = text.find(self.anchor)
+        if position < 0 or text.find(self.anchor, position + 1) >= 0:
+            raise ValueError("Missing or ambiguous evidence anchor")
+        excerpt = text[position:position+self.width]
+        if not all(term in excerpt for term in self.facts):
+            raise ValueError("Required evidence missing from original")
+        return position, excerpt
+
+    def __call__(self, context):
+        position, excerpt = self._passage()
+        # Only allow extractive previews. Even a correct identifier can accompany an invented number.
+        preview = self.derive(excerpt) if self.derive else excerpt
+        if not isinstance(preview,str) or preview not in excerpt or not all(t in preview for t in self.facts):
+            preview = excerpt
+        ref = self.reference
+        meta = {"tenant_id":self.store.tenant_id,"user_id":self.store.actor,
+                "document":ref.artifact_id,"version":ref.version,"sha256":ref.sha256,
+                "start":position,"preserve":self.facts}
+        return (ContextItem(f"evidence:{ref.artifact_id}:{ref.version}:{position}",
+                            preview, "artifact", removable=False, metadata=meta),)
+
+    def revalidate(self, batch):
+        position, excerpt = self._passage()
+        return all(item.metadata["start"] == position and item.content in excerpt for item in batch)
